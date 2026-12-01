@@ -4,7 +4,7 @@
 
 **每天自动领取豆包电脑版签到额度的小脚本**
 
-[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0.0-1F6FEB?style=flat&logo=github&logoColor=white)](https://github.com/tututashu/doubao-auto-checkin)
+[![版本](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.1.0-1F6FEB?style=flat&logo=github&logoColor=white)](https://github.com/tututashu/doubao-auto-checkin)
 [![License: MIT](https://img.shields.io/badge/License-MIT-8B5CF6?style=flat&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-D85A30)]()
 [![Stars](https://img.shields.io/github/stars/tututashu/doubao-auto-checkin?style=flat&logo=github&logoColor=white&color=F59E0B)](https://github.com/tututashu/doubao-auto-checkin/stargazers)
