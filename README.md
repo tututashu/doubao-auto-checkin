@@ -33,6 +33,7 @@
 | ⏰ | **双定时组件** —— 豆包定时任务（到点自动签 + AI 汇报）与系统级定时（每 4 小时轮询 + 开机补跑、零 Token）可自由组合，AI 一键配置默认两个都装 |
 | 🔁 | **错过后补跑** —— 定时方案自带兜底轮询 + 开机补跑，当天 24 点前补到都有效 |
 | 📣 | **智能汇报** —— 一行 JSON，`report` 字段直接是人话；`needs_attention` 标记需要处理的情况 |
+| 👥 | **多账号（默认关闭）** —— 本机有多个豆包账号时，**只在 AI 安装时问过你、并得到同意后**才开启；未开启时始终只签一个号。开启后每个账号各签各的、独立浏览器上下文互不串号，结果合成一句话汇报（见[多账号签到](#multi-account)） |
 | 🛡️ | **自检** —— `python checkin.py doctor` 离线体检：playwright / chromium / 浏览器启动 / 凭据解密 / 目录可写，一次查清 |
 | 🌐 | **网络重试** —— 页面打不开按 5/15/30 秒退避重试，覆盖「刚开机 WiFi 还没就绪」的窗口，受时间预算约束不会无限耗 |
 | 📸 | **留痕** —— 每次运行截图存档，签到失败能直接看到豆包页面长什么样 |
@@ -201,6 +202,12 @@ python3 checkin.py silent-poll  # 轮询补签: 未签才补; 当天签上后自
 python3 checkin.py doctor       # 离线自检: 不联网, 逐项体检 (环境/浏览器/凭据/目录可写)
 python3 checkin.py login        # 备用: 手动登录保存网页登录态 (装有豆包客户端则无需此步)
 ./install.sh test               # 同 run, 顺便验证 launchd 所用 python 是否可用
+
+# 多账号 (默认不用, 只有本机有多个账号且你确认要一起签时才用)
+python3 checkin.py accounts --detect                     # 看本机有几个可签到账号 (只读, 不签到)
+python3 checkin.py accounts --enable "Default,Profile 1" # 开启这两个号
+python3 checkin.py accounts --status                     # 看当前账号范围
+python3 checkin.py accounts --disable                    # 关掉, 回到只签一个号
 ```
 
 </details>
@@ -209,6 +216,12 @@ python3 checkin.py login        # 备用: 手动登录保存网页登录态 (装
 
 ```json
 {"result": "success", "report": "豆包签到成功, 200 额度已到账", "mode": "client", "needs_attention": false, "screenshot": ".../data/shots/result-20261023-092001.png"}
+```
+
+开启了多账号时，逐账号结果会被合成一行，`result` 取最差的那个，另附 `accounts` 明细（豆包定时任务读的 `report` / `needs_attention` 语义不变，不必改提示词）：
+
+```json
+{"result": "success", "report": "2 个账号均已签到: Default 签到成功、Profile 1 今日已签到", "mode": "client", "needs_attention": false, "accounts": [{"profile": "Default", "result": "success"}, {"profile": "Profile 1", "result": "already"}]}
 ```
 
 ---
@@ -243,6 +256,31 @@ python3 checkin.py login        # 备用: 手动登录保存网页登录态 (装
 
 ---
 
+<a id="multi-account"></a>
+
+## 👥 多账号签到（默认关闭）
+
+**默认只签一个账号。** 只要 `data/accounts.json` 不存在，脚本就只签第一个有登录态的 Profile（通常是 `Default`），其余 Profile 一律不碰——不会因为「探测到本机有多个账号」就自作主张多签。
+
+要签多个账号，必须有你的一次明确确认：
+
+- **装的时候**：AI 按 `SETUP.md` 第 1.5 步先只读探测，只有检测到 ≥2 个账号才会把清单列给你选「只签 1 个 / 全部签」；你选后者，它才写 `data/accounts.json`
+- **装完之后**：自己跑 `python3 checkin.py accounts --enable "Default,Profile 1"`
+
+开启后的行为：
+
+| 规则 | 说明 |
+|---|---|
+| 独立上下文 | 每个账号各开一个浏览器上下文，同名 Cookie（`sessionid` 等）绝不混用，不会拿 A 的登录态去签 B 的号 |
+| 列名不回落 | 配置里列了谁就只签谁。某个号失效就单独报 `AUTH_ERROR`，**不会**转去签配置外的账号 |
+| 一个失败不影响其他 | 逐账号执行，结果里逐条列明；`result` 取最差的那个，`needs_attention` 任一失败即为真 |
+| 秒退守卫 | 只有**所有**配置账号当天都签完，静默轮询才会跳过；避免 A 签上就顺带跳过 B |
+| 汇报合一句 | `report` 变成「2 个账号均已签到: Default 签到成功、Profile 1 今日已签到」，豆包定时任务提示词不用改 |
+
+账号数按登录身份（`__tea__ug__uid` 指纹）去重，同一账号反复切登录留下的旧 Profile 只算一个。钥匙串没授权、Windows App-Bound 加密导致解密失败时，探测会降级成「登录位置」口径并明说未校验身份，不会把 Profile 数谎报成账号数。
+
+---
+
 ## 🔧 配置
 
 | 环境变量 / 位置 | 作用 |
@@ -251,7 +289,8 @@ python3 checkin.py login        # 备用: 手动登录保存网页登录态 (装
 | `CHECKIN_POLL_SECONDS` | 兜底轮询间隔，默认 14400（4 小时） |
 | `DOUBAO_CHECKIN_LOG` | `silent` 类模式的结果日志路径，默认脚本目录下 `data/checkin.log` |
 | `DOUBAO_BUDGET_SECONDS` | 单次运行的时间预算，默认 480 秒。**必须小于定时任务的超时上限**，否则跑穿被系统强杀会死在写日志之前，当天记录整条丢失 |
-| `DOUBAO_PROFILE` | 客户端多账号时强制指定签到的 Profile 目录名（如 `Profile 1`）。默认**单账号模式**：按顺序只取第一个有登录态的 Profile——`Default`（主账号所在）天然排最前，其余 Profile 一律不碰，避免同名 Cookie 互相覆盖签错账号 |
+| `data/accounts.json` | **多账号的唯一开关**：文件不存在 = 单账号（默认，只签第一个有登录态的 Profile）；文件存在 = 只签里面点名的号，逐个独立签到再合成一条汇报。由安装时你确认后写入，或 `accounts --enable` 生成；删掉即回单账号 |
+| `DOUBAO_PROFILE` | 调试用：强制只读某一个 Profile（如 `Profile 1`），覆盖默认选取顺序。与 `accounts.json` 同时用时会把其余账号当成「读不到登录态」，**排查完记得删掉** |
 | `DOUBAO_CLIENT_UA_VERSION` | 客户端凭据模式的 UA 版本号（`SamanthaDoubao/<版本>`），默认 2.33.3；客户端升级后若遇 `CLIENT_ONLY` 可尝试同步更新 |
 | `checkin.py` 里的 `CLICK_TEXTS` | 签到按钮候选文案，豆包改版后在此补充 |
 
